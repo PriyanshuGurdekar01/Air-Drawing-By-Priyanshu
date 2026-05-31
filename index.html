@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Air Drawing</title>
+  <link rel="stylesheet" href="style.css" />
+
+  <!-- MediaPipe CDN Dependencies -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+</head>
+<body>
+
+  <!-- ===== MAIN STAGE: Multi-Layer Overlay System ===== -->
+  <div id="stage">
+
+    <!-- Layer 1 (Bottom): Live Webcam Feed -->
+    <video id="webcam" autoplay muted playsinline></video>
+
+    <!-- Layer 2a: Background Drawing Canvas -->
+    <canvas id="bg-canvas"></canvas>
+
+    <!-- Layer 2b: Foreground Drawing Canvas (active layer) -->
+    <canvas id="drawing-canvas"></canvas>
+
+    <!-- Layer 3 (Top): Hand Landmark Skeleton Canvas -->
+    <canvas id="landmark-canvas"></canvas>
+
+    <!-- Layer 4: Shape Preview Canvas (shows ghost shape while drawing) -->
+    <canvas id="preview-canvas"></canvas>
+
+    <!-- ===== TOP TOOLBAR ===== -->
+    <div id="toolbar">
+      <div class="toolbar-brand">Air Draw</div>
+
+      <div class="toolbar-buttons">
+
+        <!-- ── Color Group ── -->
+        <div class="tool-btn-wrap">
+          <button class="tool-btn color-btn" id="btn-color-red" data-action="color-red" style="background:#ef4444;" title="Red">
+            <svg class="progress-ring" viewBox="0 0 44 44"><circle class="ring-bg" cx="22" cy="22" r="18"/><circle class="ring-fill" cx="22" cy="22" r="18"/></svg>
+          </button>
+        </div>
+        <div class="tool-btn-wrap">
+          <button class="tool-btn color-btn" id="btn-color-blue" data-action="color-blue" style="background:#3b82f6;" title="Blue">
+            <svg class="progress-ring" viewBox="0 0 44 44"><circle class="ring-bg" cx="22" cy="22" r="18"/><circle class="ring-fill" cx="22" cy="22" r="18"/></svg>
+          </button>
+        </div>
+        <div class="tool-btn-wrap">
+          <button class="tool-btn color-btn" id="btn-color-green" data-action="color-green" style="background:#22c55e;" title="Green">
+            <svg class="progress-ring" viewBox="0 0 44 44"><circle class="ring-bg" cx="22" cy="22" r="18"/><circle class="ring-fill" cx="22" cy="22" r="18"/></svg>
+          </button>
+        </div>
+        <div class="tool-btn-wrap">
+          <button class="tool-btn color-btn" id="btn-color-yellow" data-action="color-yellow" style="background:#eab308;" title="Yellow">
+            <svg class="progress-ring" viewBox="0 0 44 44"><circle class="ring-bg" cx="22" cy="22" r="18"/><circle class="ring-fill" cx="22" cy="22" r="18"/></svg>
+          </button>
+        </div>
+        <div class="tool-btn-wrap">
+          <button class="tool-btn color-btn" id="btn-color-white" data-action="color-white" style="background:#ffffff;" title="White">
+            <svg class="progress-ring" viewBox="0 0 44 44"><circle class="ring-bg" cx="22" cy="22" r="18"/><circle class="ring-fill" cx="22" cy="22" r="18"/></svg>
+          </button>
+        </div>
+        <div class="tool-btn-wrap">
+          <button class="tool-btn color-btn" id="btn-color-purple" data-action="color-purple" style="background:#a855f7;" title="Purple">
+            <svg class="progress-ring" viewBox="0 0 44 44"><circle class="ring-bg" cx="22" cy="22" r="18"/><circle class="ring-fill" cx="22" cy="22" r="18"/></svg>
+          </button>
+        </div>
+        <div class="tool-btn-wrap">
+          <button class="tool-btn color-btn" id="btn-color-orange" data-action="color-orange" style="background:#f97316;" title="Orange">
+            <svg class="progress-ring" viewBox="0 0 44 44"><circle class="ring-bg" cx="22" cy="22" r="18"/><circle class="ring-fill" cx="22" cy="22" r="18"/></svg>
+          </button>
+        </div>
+
+        <div class="divider"></div>
+
+        <!-- ── Brush Size Group ── -->
+        <div class="tool-btn-wrap">
+          <button class="tool-btn size-btn" id="btn-size-sm" data-action="size-sm" title="Small Brush (3px)">
+            <span class="brush-dot" style="width:4px;height:4px;"></span>
+            <svg class="progress-ring" viewBox="0 0 44 44"><circle class="ring-bg" cx="22" cy="22" r="18"/><circle class="ring-fill" cx="22" cy="22" r="18"/></svg>
+          </button>
+        </div>
+        <div class="tool-btn-wrap">
+          <button class="tool-btn size-btn" id="btn-size-md" data-action="size-md" title="Medium Brush (6px)">
+            <span class="brush-dot" style="width:8px;height:8px;"></span>
+            <svg class="progress-ring" viewBox="0 0 44 44"><circle class="ring-bg" cx="22" cy="22" r="18"/><circle class="ring-fill" cx="22" cy="22" r="18"/></svg>
+          </button>
+        </div>
+        <div class="tool-btn-wrap">
+          <button class="tool-btn size-btn" id="btn-size-lg" data-action="size-lg" title="Large Brush (14px)">
+            <span class="brush-dot" style="width:14px;height:14px;"></span>
+            <svg class="progress-ring" viewBox="0 0 44 44"><circle class="ring-bg" cx="22" cy="22" r="18"/><circle class="ring-fill" cx="22" cy="22" r="18"/></svg>
+          </button>
+        </div>
+
+        <div class="divider"></div>
+
+        <!-- ── Brush Mode Group ── -->
+        <div class="tool-btn-wrap">
+          <button class="tool-btn brush-mode-btn" id="btn-mode-solid" data-action="mode-solid" title="Solid Brush">
+            ✏️
+            <svg class="progress-ring" viewBox="0 0 44 44"><circle class="ring-bg" cx="22" cy="22" r="18"/><circle class="ring-fill" cx="22" cy="22" r="18"/></svg>
+          </button>
+        </div>
+        <div class="tool-btn-wrap">
+          <button class="tool-btn brush-mode-btn" id="btn-mode-neon" data-action="mode-neon" title="Neon Glow">
+            💡
+            <svg class="progress-ring" viewBox="0 0 44 44"><circle class="ring-bg" cx="22" cy="22" r="18"/><circle class="ring-fill" cx="22" cy="22" r="18"/></svg>
+          </button>
+        </div>
+        <div class="tool-btn-wrap">
+          <button class="tool-btn brush-mode-btn" id="btn-mode-rainbow" data-action="mode-rainbow" title="Rainbow">
+            🌈
+            <svg class="progress-ring" viewBox="0 0 44 44"><circle class="ring-bg" cx="22" cy="22" r="18"/><circle class="ring-fill" cx="22" cy="22" r="18"/></svg>
+          </button>
+        </div>
+        <div class="tool-btn-wrap">
+          <button class="tool-btn brush-mode-btn" id="btn-mode-spray" data-action="mode-spray" title="Spray Paint">
+            🎨
+            <svg class="progress-ring" viewBox="0 0 44 44"><circle class="ring-bg" cx="22" cy="22" r="18"/><circle class="ring-fill" cx="22" cy="22" r="18"/></svg>
+          </button>
+        </div>
+
+        <div class="divider"></div>
+
+        <!-- ── Layer Group ── -->
+        <div class="tool-btn-wrap">
+          <button class="tool-btn layer-btn" id="btn-layer-fg" data-action="layer-fg" title="Foreground Layer">
+            <span style="font-size:0.6rem;font-weight:700;line-height:1;">FG</span>
+            <svg class="progress-ring" viewBox="0 0 44 44"><circle class="ring-bg" cx="22" cy="22" r="18"/><circle class="ring-fill" cx="22" cy="22" r="18"/></svg>
+          </button>
+        </div>
+        <div class="tool-btn-wrap">
+          <button class="tool-btn layer-btn" id="btn-layer-bg" data-action="layer-bg" title="Background Layer">
+            <span style="font-size:0.6rem;font-weight:700;line-height:1;">BG</span>
+            <svg class="progress-ring" viewBox="0 0 44 44"><circle class="ring-bg" cx="22" cy="22" r="18"/><circle class="ring-fill" cx="22" cy="22" r="18"/></svg>
+          </button>
+        </div>
+        <div class="tool-btn-wrap">
+          <button class="tool-btn" id="btn-clear-fg" data-action="clear-fg" title="Clear Foreground">
+            <span style="font-size:0.55rem;font-weight:700;line-height:1.2;">CLR<br>FG</span>
+            <svg class="progress-ring" viewBox="0 0 44 44"><circle class="ring-bg" cx="22" cy="22" r="18"/><circle class="ring-fill" cx="22" cy="22" r="18"/></svg>
+          </button>
+        </div>
+
+        <div class="divider"></div>
+
+        <!-- ── Feature Toggles ── -->
+        <div class="tool-btn-wrap">
+          <button class="tool-btn toggle-btn active" id="btn-shape" data-action="toggle-shape" title="Auto Shape Correction (Circle, Ellipse, Rect, Square, Triangle, Pentagon, Hexagon, Star, Line)">
+            🔷
+            <svg class="progress-ring" viewBox="0 0 44 44"><circle class="ring-bg" cx="22" cy="22" r="18"/><circle class="ring-fill" cx="22" cy="22" r="18"/></svg>
+          </button>
+        </div>
+        <div class="tool-btn-wrap">
+          <button class="tool-btn toggle-btn" id="btn-scale" data-action="toggle-scale" title="Precision Scale Mode">
+            📐
+            <svg class="progress-ring" viewBox="0 0 44 44"><circle class="ring-bg" cx="22" cy="22" r="18"/><circle class="ring-fill" cx="22" cy="22" r="18"/></svg>
+          </button>
+        </div>
+
+        <div class="divider"></div>
+
+        <!-- ── Actions ── -->
+        <div class="tool-btn-wrap">
+          <button class="tool-btn" id="btn-erase" data-action="erase" title="Eraser (Toggle)">
+            🧹
+            <svg class="progress-ring" viewBox="0 0 44 44"><circle class="ring-bg" cx="22" cy="22" r="18"/><circle class="ring-fill" cx="22" cy="22" r="18"/></svg>
+          </button>
+        </div>
+        <div class="tool-btn-wrap">
+          <button class="tool-btn" id="btn-undo" data-action="undo" title="Undo (Ctrl+Z)">
+            ↩️
+            <svg class="progress-ring" viewBox="0 0 44 44"><circle class="ring-bg" cx="22" cy="22" r="18"/><circle class="ring-fill" cx="22" cy="22" r="18"/></svg>
+          </button>
+        </div>
+        <div class="tool-btn-wrap">
+          <button class="tool-btn" id="btn-clear" data-action="clear" title="Clear All">
+            🗑️
+            <svg class="progress-ring" viewBox="0 0 44 44"><circle class="ring-bg" cx="22" cy="22" r="18"/><circle class="ring-fill" cx="22" cy="22" r="18"/></svg>
+          </button>
+        </div>
+        <div class="tool-btn-wrap">
+          <button class="tool-btn" id="btn-save" data-action="save" title="Save Image">
+            💾
+            <svg class="progress-ring" viewBox="0 0 44 44"><circle class="ring-bg" cx="22" cy="22" r="18"/><circle class="ring-fill" cx="22" cy="22" r="18"/></svg>
+          </button>
+        </div>
+
+      </div><!-- /.toolbar-buttons -->
+    </div><!-- /#toolbar -->
+
+    <!-- ===== BOTTOM STATUS BAR ===== -->
+    <div id="status-bar">
+      <span id="status-mode">Mode: <strong>IDLE</strong></span>
+      <span id="status-brush">Brush: <strong>Solid</strong></span>
+      <span id="status-layer">Layer: <strong>FG</strong></span>
+      <span id="status-size">Size: <strong>6px</strong></span>
+      <span id="status-color">Color: <span id="color-swatch"></span></span>
+      <span id="status-axis" style="display:none;">Axis: <strong id="axis-label">—</strong></span>
+      <span id="status-fps">FPS: <strong>--</strong></span>
+    </div>
+
+    <!-- Cursor dot that follows the index finger tip -->
+    <div id="finger-cursor"></div>
+
+    <!-- Scale mode axis indicator overlay -->
+    <div id="axis-overlay" class="hidden">
+      <div id="axis-h-line"></div>
+      <div id="axis-v-line"></div>
+    </div>
+
+    <!-- Toast notification -->
+    <div id="toast"></div>
+
+    <!-- Gesture Reference Card -->
+    <div id="gesture-guide">
+      <div class="gesture-guide-header">
+        <span>Gesture Guide</span>
+        <button id="gesture-guide-close" aria-label="Close">✕</button>
+      </div>
+      <div class="gesture-list">
+        <div class="gesture-row">
+          <span class="g-icon">☝️</span>
+          <div class="g-info">
+            <span class="g-name">MOVE</span>
+            <span class="g-desc">Index finger only — navigate cursor</span>
+          </div>
+        </div>
+        <div class="gesture-row">
+          <span class="g-icon">✌️</span>
+          <div class="g-info">
+            <span class="g-name">DRAW</span>
+            <span class="g-desc">Index + Middle up &amp; close — draw</span>
+          </div>
+        </div>
+        <div class="gesture-row">
+          <span class="g-icon">🤏</span>
+          <div class="g-info">
+            <span class="g-name">GRAB</span>
+            <span class="g-desc">Pinch thumb + index — grab &amp; move object</span>
+          </div>
+        </div>
+        <div class="gesture-row">
+          <span class="g-icon">🖐️</span>
+          <div class="g-info">
+            <span class="g-name">ERASE</span>
+            <span class="g-desc">All 5 fingers open — erase</span>
+          </div>
+        </div>
+        <div class="gesture-row">
+          <span class="g-icon">✊</span>
+          <div class="g-info">
+            <span class="g-name">IDLE</span>
+            <span class="g-desc">Fist — pause all actions</span>
+          </div>
+        </div>
+        <div class="gesture-row">
+          <span class="g-icon">☝️↑</span>
+          <div class="g-info">
+            <span class="g-name">TOOLBAR</span>
+            <span class="g-desc">MOVE into top bar — hover buttons</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Gesture Guide Toggle Button -->
+    <button id="gesture-guide-toggle" title="Gesture Guide">❓</button>
+
+    <!-- Live Mode Indicator Badge -->
+    <div id="mode-indicator" data-mode="IDLE">
+      <span class="mode-dot"></span>
+      <span id="mode-indicator-label">IDLE</span>
+    </div>
+
+  </div><!-- /#stage -->
+
+  <!-- ===== LOADING OVERLAY ===== -->
+  <div id="loading-overlay">
+    <div class="loader-box">
+      <div class="spinner"></div>
+      <div class="loader-title">✋ Air Draw</div>
+      <p>Initializing Camera &amp; AI Model…</p>
+    </div>
+  </div>
+
+  <!-- ===== SCRIPTS (order matters) ===== -->
+  <script src="canvas.js"></script>
+  <script src="tracker.js"></script>
+  <script src="toolbar.js"></script>
+  <script src="app.js"></script>
+
+</body>
+</html>

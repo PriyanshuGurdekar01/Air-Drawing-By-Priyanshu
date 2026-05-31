@@ -1,0 +1,795 @@
+/* ============================================================
+   style.css — Air Drawing (Professional Edition)
+   ============================================================ */
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+/* ---------- Reset & Base ---------- */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  width: 100%; height: 100%;
+  overflow: hidden;
+  background: #060610;
+  font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+  color: #f0f0f0;
+}
+
+/* ---------- Stage ---------- */
+#stage {
+  position: relative;
+  width: 100vw; height: 100vh;
+  overflow: hidden;
+}
+
+/* ---------- Layer 1: Webcam ---------- */
+#webcam {
+  position: absolute; top: 0; left: 0;
+  width: 100%; height: 100%;
+  object-fit: cover;
+  transform: scaleX(-1);
+  z-index: 1;
+}
+
+/* ---------- Layer 2a: Background Canvas ---------- */
+#bg-canvas {
+  position: absolute; top: 0; left: 0;
+  width: 100%; height: 100%;
+  z-index: 2;
+}
+
+/* ---------- Layer 2b: Foreground Drawing Canvas ---------- */
+#drawing-canvas {
+  position: absolute; top: 0; left: 0;
+  width: 100%; height: 100%;
+  z-index: 3;
+}
+
+/* ---------- Layer 3: Landmark Canvas ---------- */
+#landmark-canvas {
+  position: absolute; top: 0; left: 0;
+  width: 100%; height: 100%;
+  z-index: 4;
+}
+
+/* ---------- Layer 4: Shape Preview Canvas ---------- */
+#preview-canvas {
+  position: absolute; top: 0; left: 0;
+  width: 100%; height: 100%;
+  z-index: 5;
+  pointer-events: none;
+}
+
+/* ============================================================
+   TOP TOOLBAR — Professional Glassmorphism
+   ============================================================ */
+#toolbar {
+  position: absolute; top: 0; left: 0;
+  width: 100%; height: 80px;   /* spec: toolbar zone = y < 80px */
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  padding: 0 16px;
+  gap: 8px;
+  background: linear-gradient(
+    135deg,
+    rgba(8, 8, 24, 0.92) 0%,
+    rgba(15, 10, 35, 0.88) 100%
+  );
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border-bottom: 1px solid rgba(167, 139, 250, 0.15);
+  box-shadow:
+    0 1px 0 rgba(255,255,255,0.04),
+    0 4px 24px rgba(0,0,0,0.5),
+    inset 0 1px 0 rgba(255,255,255,0.06);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+#toolbar::-webkit-scrollbar { display: none; }
+
+/* Brand Logo */
+.toolbar-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  color: #c4b5fd;
+  text-shadow: 0 0 20px rgba(167,139,250,0.7);
+  flex-shrink: 0;
+  padding-right: 4px;
+}
+.toolbar-brand::before {
+  content: '';
+  display: inline-block;
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: #a78bfa;
+  box-shadow: 0 0 10px #a78bfa, 0 0 20px rgba(167,139,250,0.5);
+  animation: pulse-dot 2s ease-in-out infinite;
+}
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50%       { opacity: 0.6; transform: scale(0.8); }
+}
+
+.toolbar-buttons {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+}
+
+/* Section Divider */
+.divider {
+  width: 1px; height: 32px;
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    rgba(167,139,250,0.2) 30%,
+    rgba(167,139,250,0.2) 70%,
+    transparent
+  );
+  margin: 0 4px;
+  flex-shrink: 0;
+}
+
+/* ---------- Tool Button Wrapper ---------- */
+.tool-btn-wrap {
+  position: relative;
+  width: 44px; height: 44px;
+  flex-shrink: 0;
+}
+
+/* ---------- Tool Button ---------- */
+.tool-btn {
+  position: relative;
+  width: 44px; height: 44px;
+  border-radius: 12px;
+  border: 1px solid rgba(255,255,255,0.1);
+  background: rgba(255,255,255,0.06);
+  color: rgba(255,255,255,0.85);
+  font-size: 1rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    border-color 0.2s ease,
+    background 0.2s ease,
+    transform 0.15s ease,
+    box-shadow 0.2s ease;
+  overflow: hidden;
+  outline: none;
+  text-align: center;
+  line-height: 1;
+}
+.tool-btn:hover {
+  background: rgba(255,255,255,0.12);
+  border-color: rgba(255,255,255,0.25);
+  transform: translateY(-1px) scale(1.05);
+  box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+}
+.tool-btn:active {
+  transform: translateY(0) scale(0.97);
+}
+
+/* Active state — purple accent */
+.tool-btn.active {
+  border-color: rgba(167,139,250,0.7);
+  background: rgba(167,139,250,0.18);
+  box-shadow:
+    0 0 0 1px rgba(167,139,250,0.3),
+    0 0 16px rgba(167,139,250,0.25),
+    inset 0 1px 0 rgba(255,255,255,0.1);
+  color: #c4b5fd;
+}
+
+/* Color buttons — circular */
+.color-btn {
+  border-radius: 50%;
+  border: 2px solid rgba(255,255,255,0.2);
+}
+.color-btn:hover {
+  border-color: rgba(255,255,255,0.6);
+  transform: translateY(-1px) scale(1.1);
+}
+.color-btn.active {
+  border-color: #fff;
+  box-shadow:
+    0 0 0 2px rgba(255,255,255,0.3),
+    0 0 12px rgba(255,255,255,0.2);
+}
+
+/* Brush mode active — cyan accent */
+.brush-mode-btn.active {
+  border-color: rgba(34,211,238,0.7);
+  background: rgba(34,211,238,0.15);
+  box-shadow:
+    0 0 0 1px rgba(34,211,238,0.3),
+    0 0 14px rgba(34,211,238,0.2);
+  color: #67e8f9;
+}
+
+/* Layer button active — amber accent */
+.layer-btn.active {
+  border-color: rgba(251,191,36,0.7);
+  background: rgba(251,191,36,0.15);
+  box-shadow:
+    0 0 0 1px rgba(251,191,36,0.3),
+    0 0 14px rgba(251,191,36,0.2);
+  color: #fde68a;
+}
+
+/* Toggle button active — green accent */
+.toggle-btn.active {
+  border-color: rgba(74,222,128,0.7);
+  background: rgba(74,222,128,0.15);
+  box-shadow:
+    0 0 0 1px rgba(74,222,128,0.3),
+    0 0 12px rgba(74,222,128,0.2);
+  color: #86efac;
+}
+
+/* Eraser active — orange accent */
+#btn-erase.active {
+  border-color: rgba(251,146,60,0.7);
+  background: rgba(251,146,60,0.15);
+  box-shadow:
+    0 0 0 1px rgba(251,146,60,0.3),
+    0 0 14px rgba(251,146,60,0.2);
+  color: #fdba74;
+}
+
+.brush-dot {
+  display: block;
+  border-radius: 50%;
+  background: rgba(255,255,255,0.9);
+  pointer-events: none;
+}
+
+/* ---------- Progress Ring ---------- */
+.progress-ring {
+  position: absolute; top: 0; left: 0;
+  width: 44px; height: 44px;
+  transform: rotate(-90deg);
+  pointer-events: none;
+  border-radius: 12px;
+}
+.ring-bg  {
+  fill: none;
+  stroke: rgba(255,255,255,0.06);
+  stroke-width: 2.5;
+}
+.ring-fill {
+  fill: none;
+  stroke: #a78bfa;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-dasharray: 113.1;
+  stroke-dashoffset: 113.1;
+  transition: stroke-dashoffset 0.05s linear;
+  filter: drop-shadow(0 0 3px rgba(167,139,250,0.8));
+}
+
+/* ============================================================
+   BOTTOM STATUS BAR — Professional
+   ============================================================ */
+#status-bar {
+  position: absolute; bottom: 0; left: 0;
+  width: 100%; height: 44px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  padding: 0 20px;
+  background: linear-gradient(
+    135deg,
+    rgba(8, 8, 24, 0.92) 0%,
+    rgba(15, 10, 35, 0.88) 100%
+  );
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border-top: 1px solid rgba(167,139,250,0.12);
+  box-shadow:
+    0 -1px 0 rgba(255,255,255,0.03),
+    0 -4px 20px rgba(0,0,0,0.4);
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: rgba(255,255,255,0.5);
+  overflow-x: auto;
+  white-space: nowrap;
+  scrollbar-width: none;
+}
+#status-bar::-webkit-scrollbar { display: none; }
+
+#status-bar span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+#status-bar strong {
+  color: #c4b5fd;
+  font-weight: 600;
+}
+
+#status-mode strong { color: #a78bfa; }
+#status-fps strong  { color: #4ade80; }
+
+#color-swatch {
+  display: inline-block;
+  width: 12px; height: 12px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255,255,255,0.4);
+  vertical-align: middle;
+  background: #ef4444;
+  box-shadow: 0 0 6px currentColor;
+}
+
+/* ============================================================
+   FINGER CURSOR
+   ============================================================ */
+#finger-cursor {
+  position: absolute;
+  width: 20px; height: 20px;
+  border-radius: 50%;
+  border: 2px solid rgba(167,139,250,0.9);
+  background: rgba(167,139,250,0.2);
+  pointer-events: none;
+  z-index: 20;
+  transform: translate(-50%, -50%);
+  transition:
+    width 0.1s ease,
+    height 0.1s ease,
+    background 0.1s ease,
+    border-radius 0.1s ease,
+    border-color 0.1s ease;
+  display: none;
+  box-shadow: 0 0 10px rgba(167,139,250,0.4);
+}
+
+/* Mode-based cursor styles */
+body[data-mode="DRAW"] #finger-cursor {
+  border-color: #4ade80;
+  background: rgba(74,222,128,0.25);
+  box-shadow: 0 0 12px rgba(74,222,128,0.5);
+  border-radius: 50%;
+  width: 14px; height: 14px;
+}
+body[data-mode="GRAB"] #finger-cursor {
+  border-color: #22c55e;
+  background: rgba(34,197,94,0.2);
+  box-shadow: 0 0 16px rgba(34,197,94,0.5);
+  border-radius: 50%;
+  width: 36px; height: 36px;
+  border-style: dashed;
+}
+body[data-mode="MOVE"] #finger-cursor {
+  border-color: #60a5fa;
+  background: rgba(96,165,250,0.15);
+  box-shadow: 0 0 16px rgba(96,165,250,0.4);
+  border-radius: 50%;
+  width: 40px; height: 40px;
+}
+body[data-mode="ERASE"] #finger-cursor {
+  border-color: #fb923c;
+  background: rgba(251,146,60,0.1);
+  box-shadow: 0 0 20px rgba(251,146,60,0.4);
+  border-radius: 50%;
+  border-style: dashed;
+}
+body[data-mode="PINCH"] #finger-cursor {
+  border-color: #4ade80;
+  background: rgba(74,222,128,0.2);
+  box-shadow: 0 0 12px rgba(74,222,128,0.4);
+  border-radius: 50%;
+}
+body[data-mode="SCALE"] #finger-cursor {
+  border-color: #fbbf24;
+  background: rgba(251,191,36,0.2);
+  box-shadow: 0 0 12px rgba(251,191,36,0.4);
+  border-radius: 4px;
+  width: 24px; height: 24px;
+}
+body[data-mode="TOOLBAR"] #finger-cursor {
+  border-color: #eab308;
+  background: rgba(234,179,8,0.2);
+  box-shadow: 0 0 12px rgba(234,179,8,0.4);
+  border-radius: 50%;
+  width: 16px; height: 16px;
+}
+
+/* ============================================================
+   AXIS LOCK OVERLAY
+   ============================================================ */
+#axis-overlay {
+  position: absolute; inset: 0;
+  pointer-events: none;
+  z-index: 15;
+}
+#axis-overlay.hidden { display: none; }
+
+#axis-h-line {
+  position: absolute;
+  left: 0; right: 0;
+  height: 1px;
+  background: rgba(251,191,36,0.3);
+  border-top: 1px dashed rgba(251,191,36,0.5);
+  display: none;
+}
+#axis-v-line {
+  position: absolute;
+  top: 0; bottom: 0;
+  width: 1px;
+  background: rgba(251,191,36,0.3);
+  border-left: 1px dashed rgba(251,191,36,0.5);
+  display: none;
+}
+
+/* ============================================================
+   LAYER BADGE
+   ============================================================ */
+#layer-badge {
+  position: absolute;
+  top: 82px; right: 16px;
+  z-index: 10;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 4px 10px;
+  border-radius: 20px;
+  background: rgba(251,191,36,0.12);
+  border: 1px solid rgba(251,191,36,0.35);
+  color: #fbbf24;
+  pointer-events: none;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+}
+
+/* ============================================================
+   LOADING OVERLAY — Professional
+   ============================================================ */
+#loading-overlay {
+  position: fixed; inset: 0;
+  z-index: 100;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(15, 10, 40, 0.97) 0%,
+    rgba(5, 5, 15, 0.99) 100%
+  );
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+#loading-overlay.hidden { display: none; }
+
+.loader-box {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+  padding: 48px;
+  border-radius: 24px;
+  background: rgba(255,255,255,0.03);
+  border: 1px solid rgba(167,139,250,0.15);
+  backdrop-filter: blur(20px);
+  box-shadow:
+    0 0 60px rgba(167,139,250,0.08),
+    inset 0 1px 0 rgba(255,255,255,0.06);
+}
+
+.loader-title {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: #c4b5fd;
+  letter-spacing: 0.05em;
+  text-shadow: 0 0 30px rgba(167,139,250,0.5);
+}
+
+.loader-box p {
+  font-size: 0.9rem;
+  color: rgba(255,255,255,0.5);
+  letter-spacing: 0.04em;
+}
+
+/* Spinner — dual ring */
+.spinner {
+  position: relative;
+  width: 56px; height: 56px;
+}
+.spinner::before,
+.spinner::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 3px solid transparent;
+  animation: spin 1.2s linear infinite;
+}
+.spinner::before {
+  border-top-color: #a78bfa;
+  border-right-color: rgba(167,139,250,0.3);
+}
+.spinner::after {
+  border-bottom-color: #22d3ee;
+  border-left-color: rgba(34,211,238,0.3);
+  animation-direction: reverse;
+  animation-duration: 0.8s;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ============================================================
+   GESTURE HINT PANEL — New Feature
+   ============================================================ */
+#gesture-hints {
+  position: absolute;
+  bottom: 54px; right: 16px;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+#gesture-hints.visible { opacity: 1; }
+
+.hint-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: rgba(8,8,24,0.85);
+  border: 1px solid rgba(255,255,255,0.08);
+  backdrop-filter: blur(10px);
+  font-size: 0.7rem;
+  color: rgba(255,255,255,0.6);
+  white-space: nowrap;
+}
+.hint-item .hint-icon { font-size: 0.85rem; }
+.hint-item .hint-label { font-weight: 500; }
+
+/* ============================================================
+   NEON BRUSH CURSOR GLOW
+   ============================================================ */
+body[data-brush="neon"] #finger-cursor {
+  box-shadow: 0 0 12px 4px rgba(167,139,250,0.6);
+}
+
+/* ============================================================
+   TOAST NOTIFICATION
+   ============================================================ */
+#toast {
+  position: absolute;
+  top: 84px; left: 50%;
+  transform: translateX(-50%) translateY(-10px);
+  z-index: 30;
+  padding: 8px 20px;
+  border-radius: 20px;
+  background: rgba(15,10,35,0.95);
+  border: 1px solid rgba(167,139,250,0.3);
+  color: #c4b5fd;
+  font-size: 0.82rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  backdrop-filter: blur(16px);
+  box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+  white-space: nowrap;
+}
+#toast.show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+/* Shape detection toast — special green glow */
+#toast.toast-shape {
+  border-color: rgba(74,222,128,0.5);
+  color: #86efac;
+  box-shadow:
+    0 4px 20px rgba(0,0,0,0.4),
+    0 0 20px rgba(74,222,128,0.2);
+}
+/* Action toast — default purple */
+#toast.toast-action {
+  border-color: rgba(167,139,250,0.3);
+  color: #c4b5fd;
+}
+
+/* ============================================================
+   GESTURE GUIDE CARD
+   ============================================================ */
+#gesture-guide {
+  position: absolute;
+  bottom: 54px; right: 16px;
+  z-index: 25;
+  width: 280px;
+  background: linear-gradient(
+    135deg,
+    rgba(8, 8, 28, 0.97) 0%,
+    rgba(15, 10, 40, 0.95) 100%
+  );
+  border: 1px solid rgba(167,139,250,0.2);
+  border-radius: 16px;
+  backdrop-filter: blur(20px);
+  box-shadow:
+    0 8px 32px rgba(0,0,0,0.5),
+    0 0 0 1px rgba(255,255,255,0.04),
+    inset 0 1px 0 rgba(255,255,255,0.06);
+  overflow: hidden;
+  opacity: 0;
+  transform: translateY(12px) scale(0.97);
+  pointer-events: none;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+#gesture-guide.visible {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: all;
+}
+
+.gesture-guide-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px 10px;
+  border-bottom: 1px solid rgba(167,139,250,0.12);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #c4b5fd;
+}
+#gesture-guide-close {
+  background: none;
+  border: none;
+  color: rgba(255,255,255,0.4);
+  cursor: pointer;
+  font-size: 0.85rem;
+  padding: 2px 4px;
+  border-radius: 4px;
+  transition: color 0.15s, background 0.15s;
+}
+#gesture-guide-close:hover {
+  color: #fff;
+  background: rgba(255,255,255,0.08);
+}
+
+.gesture-list {
+  padding: 8px 0;
+}
+
+.gesture-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px;
+  transition: background 0.15s;
+}
+.gesture-row:hover {
+  background: rgba(167,139,250,0.06);
+}
+
+.g-icon {
+  font-size: 1.4rem;
+  width: 32px;
+  text-align: center;
+  flex-shrink: 0;
+  filter: drop-shadow(0 0 4px rgba(167,139,250,0.3));
+}
+
+.g-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.g-name {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #a78bfa;
+}
+
+.g-desc {
+  font-size: 0.68rem;
+  color: rgba(255,255,255,0.5);
+  line-height: 1.3;
+}
+
+/* Gesture Guide Toggle Button */
+#gesture-guide-toggle {
+  position: absolute;
+  bottom: 54px; right: 16px;
+  z-index: 24;
+  width: 36px; height: 36px;
+  border-radius: 50%;
+  border: 1px solid rgba(167,139,250,0.3);
+  background: rgba(15,10,35,0.9);
+  color: rgba(255,255,255,0.7);
+  font-size: 1rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  backdrop-filter: blur(10px);
+  box-shadow: 0 2px 12px rgba(0,0,0,0.4);
+  transition: border-color 0.2s, background 0.2s, transform 0.15s;
+}
+#gesture-guide-toggle:hover {
+  border-color: rgba(167,139,250,0.6);
+  background: rgba(167,139,250,0.15);
+  transform: scale(1.08);
+}
+#gesture-guide-toggle.active {
+  border-color: #a78bfa;
+  background: rgba(167,139,250,0.2);
+  color: #c4b5fd;
+}
+
+/* ============================================================
+   LIVE MODE INDICATOR  (top-left badge while hand is detected)
+   ============================================================ */
+#mode-indicator {
+  position: absolute;
+  top: 90px; left: 16px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: 20px;
+  background: rgba(8,8,24,0.88);
+  border: 1px solid rgba(255,255,255,0.08);
+  backdrop-filter: blur(12px);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  color: rgba(255,255,255,0.7);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+#mode-indicator.visible { opacity: 1; }
+#mode-indicator .mode-dot {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 6px currentColor;
+  flex-shrink: 0;
+}
+
+/* Mode-specific indicator colours */
+#mode-indicator[data-mode="MOVE"]    { color: #60a5fa; border-color: rgba(96,165,250,0.3); }
+#mode-indicator[data-mode="DRAW"]    { color: #a78bfa; border-color: rgba(167,139,250,0.3); }
+#mode-indicator[data-mode="GRAB"]    { color: #22c55e; border-color: rgba(34,197,94,0.3); }
+#mode-indicator[data-mode="ERASE"]   { color: #fb923c; border-color: rgba(251,146,60,0.3); }
+#mode-indicator[data-mode="TOOLBAR"] { color: #eab308; border-color: rgba(234,179,8,0.3); }
+#mode-indicator[data-mode="IDLE"]    { color: rgba(255,255,255,0.35); border-color: rgba(255,255,255,0.06); }
+
+/* ============================================================
+   RESPONSIVE
+   ============================================================ */
+@media (max-width: 700px) {
+  .toolbar-brand { display: none; }
+  .tool-btn-wrap { width: 36px; height: 36px; }
+  .tool-btn { width: 36px; height: 36px; font-size: 0.85rem; border-radius: 10px; }
+  .progress-ring { width: 36px; height: 36px; }
+  #toolbar { height: 58px; padding: 0 8px; gap: 3px; }
+  #status-bar { gap: 12px; font-size: 0.68rem; height: 38px; }
+  #layer-badge { top: 68px; }
+  #gesture-guide { width: 240px; right: 8px; }
+  #gesture-guide-toggle { right: 8px; }
+  #mode-indicator { top: 68px; }
+}

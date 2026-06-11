@@ -63,8 +63,17 @@ const CanvasManager = (() => {
   }
 
   function _resizeCanvases() {
-    const fgSnap = undoStack.length > 0 ? undoStack[undoStack.length - 1]?.fg : null;
-    const bgSnap = undoStack.length > 0 ? undoStack[undoStack.length - 1]?.bg : null;
+    // Save current content before resize
+    let fgSnap = null, bgSnap = null;
+    try {
+      if (fgCanvas.width > 0 && fgCanvas.height > 0) {
+        fgSnap = fgCtx.getImageData(0, 0, fgCanvas.width, fgCanvas.height);
+      }
+      if (bgCanvas.width > 0 && bgCanvas.height > 0) {
+        bgSnap = bgCtx.getImageData(0, 0, bgCanvas.width, bgCanvas.height);
+      }
+    } catch (e) { /* ignore — canvas may not be ready yet */ }
+
     fgCanvas.width = bgCanvas.width  = window.innerWidth;
     fgCanvas.height = bgCanvas.height = window.innerHeight;
     if (_previewCanvas) {
@@ -721,13 +730,64 @@ const CanvasManager = (() => {
   let _grabActive    = false;
   let _grabLayer     = 'fg';   // which layer was grabbed from
 
-  // Grab pick radius — how big an area to scan around pinch point
-  const GRAB_RADIUS = 80;
+  // Grab pick radius — how big an area to scan around pinch point to find a seed pixel
+  const GRAB_RADIUS = 60;
+
+  /**
+   * _floodFillMask — Starting from seed pixel (sx, sy) in the full canvas ImageData,
+   * performs a flood-fill to mark ALL connected non-transparent pixels.
+   * Returns a Uint8Array mask (1 = belongs to connected object, 0 = not).
+   * This ensures the WHOLE stroke/line is grabbed, not just a small region.
+   */
+  function _floodFillMask(imageData, W, H, sx, sy) {
+    const data = imageData.data;
+    const mask = new Uint8Array(W * H); // 0 = unvisited, 1 = filled
+    const ALPHA_THRESHOLD = 20;
+
+    // Check if seed pixel itself is non-transparent
+    const seedIdx = (sy * W + sx) * 4 + 3;
+    if (data[seedIdx] <= ALPHA_THRESHOLD) return mask; // nothing at seed
+
+    // BFS flood fill
+    const queue = [sy * W + sx];
+    mask[sy * W + sx] = 1;
+
+    // We use a generous connectivity check: 8-connected + a small dilation
+    // to handle anti-aliased strokes that may have small gaps
+    const DILATE = 2; // expand connectivity by N pixels for anti-aliased edges
+
+    let head = 0;
+    while (head < queue.length) {
+      const pos = queue[head++];
+      const px  = pos % W;
+      const py  = Math.floor(pos / W);
+
+      for (let dy = -DILATE; dy <= DILATE; dy++) {
+        for (let dx = -DILATE; dx <= DILATE; dx++) {
+          const nx = px + dx;
+          const ny = py + dy;
+          if (nx < 0 || nx >= W || ny < 0 || ny >= H) continue;
+          const npos = ny * W + nx;
+          if (mask[npos]) continue;
+          if (data[npos * 4 + 3] > ALPHA_THRESHOLD) {
+            mask[npos] = 1;
+            queue.push(npos);
+          }
+        }
+      }
+
+      // Safety valve — very large strokes can be slow; cap at 500k pixels
+      if (head > 500000) break;
+    }
+
+    return mask;
+  }
 
   /**
    * startGrab — Called on first frame of GRAB gesture.
-   * Scans a region around the pinch point on the active layer.
-   * If non-transparent pixels are found, cuts them out and stores them.
+   * 1. Scans a small radius around the pinch point to find a seed pixel.
+   * 2. Flood-fills from that seed to find ALL connected pixels (the full stroke).
+   * 3. Cuts the whole connected region out and stores it for dragging.
    * Returns true if something was grabbed, false if nothing found.
    */
   function startGrab(pinchX, pinchY) {
@@ -735,61 +795,104 @@ const CanvasManager = (() => {
     const cvs = _activeCanvas();
     const W = cvs.width, H = cvs.height;
 
-    // Clamp region to canvas bounds
+    // ── Step 1: find a seed pixel near the pinch point ────────
     const rx = Math.max(0, Math.round(pinchX - GRAB_RADIUS));
     const ry = Math.max(0, Math.round(pinchY - GRAB_RADIUS));
     const rw = Math.min(GRAB_RADIUS * 2, W - rx);
     const rh = Math.min(GRAB_RADIUS * 2, H - ry);
 
-    // Sample pixels in the region to check if anything is drawn there
     const sample = ctx.getImageData(rx, ry, rw, rh);
-    let hasContent = false;
-    for (let i = 3; i < sample.data.length; i += 4) {
-      if (sample.data[i] > 20) { hasContent = true; break; }
-    }
+    const ALPHA_THRESHOLD = 20;
 
-    if (!hasContent) return false;
-
-    // Find tight bounding box of non-transparent pixels in the region
-    let minX = rw, maxX = 0, minY = rh, maxY = 0;
+    // Find the closest non-transparent pixel to the pinch centre
+    let seedX = -1, seedY = -1, bestDist = Infinity;
     for (let py = 0; py < rh; py++) {
       for (let px = 0; px < rw; px++) {
-        const alpha = sample.data[(py * rw + px) * 4 + 3];
-        if (alpha > 20) {
-          if (px < minX) minX = px;
-          if (px > maxX) maxX = px;
-          if (py < minY) minY = py;
-          if (py > maxY) maxY = py;
+        if (sample.data[(py * rw + px) * 4 + 3] > ALPHA_THRESHOLD) {
+          const d = Math.hypot(px - (pinchX - rx), py - (pinchY - ry));
+          if (d < bestDist) {
+            bestDist = d;
+            seedX = rx + px;
+            seedY = ry + py;
+          }
         }
       }
     }
 
-    // Expand tight bbox slightly for clean edges
-    const pad = 8;
-    const absX = Math.max(0, rx + minX - pad);
-    const absY = Math.max(0, ry + minY - pad);
-    const absW = Math.min(W - absX, (maxX - minX) + pad * 2);
-    const absH = Math.min(H - absY, (maxY - minY) + pad * 2);
+    if (seedX === -1) return false; // nothing near pinch point
 
-    if (absW < 4 || absH < 4) return false;
+    // ── Step 2: flood-fill the whole canvas to find connected stroke ──
+    const fullImageData = ctx.getImageData(0, 0, W, H);
+    const mask = _floodFillMask(fullImageData, W, H, seedX, seedY);
+
+    // ── Step 3: compute bounding box of the filled region ─────
+    let minX = W, maxX = 0, minY = H, maxY = 0;
+    let filledCount = 0;
+    for (let py = 0; py < H; py++) {
+      for (let px = 0; px < W; px++) {
+        if (mask[py * W + px]) {
+          if (px < minX) minX = px;
+          if (px > maxX) maxX = px;
+          if (py < minY) minY = py;
+          if (py > maxY) maxY = py;
+          filledCount++;
+        }
+      }
+    }
+
+    if (filledCount === 0 || maxX < minX || maxY < minY) return false;
+
+    // Expand bbox slightly for clean anti-aliased edges
+    const pad = 6;
+    const absX = Math.max(0, minX - pad);
+    const absY = Math.max(0, minY - pad);
+    const absW = Math.min(W - absX, (maxX - minX) + pad * 2 + 1);
+    const absH = Math.min(H - absY, (maxY - minY) + pad * 2 + 1);
+
+    if (absW < 2 || absH < 2) return false;
+
+    // ── Step 4: build grabbed ImageData — only the connected pixels ──
+    // We copy pixels that belong to the mask; everything else is transparent
+    const grabbed = ctx.createImageData(absW, absH);
+    for (let py = 0; py < absH; py++) {
+      for (let px = 0; px < absW; px++) {
+        const srcX = absX + px;
+        const srcY = absY + py;
+        if (srcX >= W || srcY >= H) continue;
+        const srcPos  = (srcY * W + srcX) * 4;
+        const destPos = (py * absW + px) * 4;
+        if (mask[srcY * W + srcX]) {
+          grabbed.data[destPos]     = fullImageData.data[srcPos];
+          grabbed.data[destPos + 1] = fullImageData.data[srcPos + 1];
+          grabbed.data[destPos + 2] = fullImageData.data[srcPos + 2];
+          grabbed.data[destPos + 3] = fullImageData.data[srcPos + 3];
+        }
+        // else leave as transparent (already 0)
+      }
+    }
 
     // Save undo state before modifying canvas
     _pushUndo();
 
-    // Grab the pixels
-    _grabbedPixels = ctx.getImageData(absX, absY, absW, absH);
+    // ── Step 5: erase ALL connected pixels from source canvas ─
+    // Re-fetch so we have a fresh copy to modify
+    const eraseData = ctx.getImageData(0, 0, W, H);
+    for (let i = 0; i < mask.length; i++) {
+      if (mask[i]) {
+        eraseData.data[i * 4 + 3] = 0; // set alpha to 0
+      }
+    }
+    ctx.putImageData(eraseData, 0, 0);
+
+    // ── Store grab state ──────────────────────────────────────
+    _grabbedPixels = grabbed;
     _grabRegion    = { x: absX, y: absY, w: absW, h: absH };
+    // Offset = distance from pinch point to top-left of bounding box
+    // This keeps the grabbed object anchored naturally to the pinch
     _grabOffsetX   = pinchX - absX;
     _grabOffsetY   = pinchY - absY;
     _grabLayer     = activeLayer;
     _grabActive    = true;
-
-    // Erase the grabbed region from the source canvas
-    ctx.save();
-    ctx.globalCompositeOperation = 'destination-out';
-    ctx.fillStyle = 'rgba(0,0,0,1)';
-    ctx.fillRect(absX, absY, absW, absH);
-    ctx.restore();
 
     return true;
   }
@@ -839,7 +942,9 @@ const CanvasManager = (() => {
       _grabActive    = false;
       _grabbedPixels = null;
       _grabRegion    = null;
-      if (_previewCtx) _previewCtx.clearRect(0, 0, _previewCanvas.width, _previewCanvas.height);
+      if (_previewCtx && _previewCanvas) {
+        _previewCtx.clearRect(0, 0, _previewCanvas.width, _previewCanvas.height);
+      }
       return;
     }
 
@@ -848,7 +953,9 @@ const CanvasManager = (() => {
     ctx.putImageData(_grabbedPixels, _grabRegion.x, _grabRegion.y);
 
     // Clear preview
-    if (_previewCtx) _previewCtx.clearRect(0, 0, _previewCanvas.width, _previewCanvas.height);
+    if (_previewCtx && _previewCanvas) {
+      _previewCtx.clearRect(0, 0, _previewCanvas.width, _previewCanvas.height);
+    }
 
     _grabActive    = false;
     _grabbedPixels = null;

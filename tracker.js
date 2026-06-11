@@ -70,9 +70,9 @@ const HandTracker = (() => {
 
     handsModel.setOptions({
       maxNumHands:            1,
-      modelComplexity:        1,
-      minDetectionConfidence: 0.75,
-      minTrackingConfidence:  0.75,
+      modelComplexity:        0,   // 0 = lite model, faster on most devices
+      minDetectionConfidence: 0.7,
+      minTrackingConfidence:  0.7,
     });
 
     handsModel.onResults(_onMediaPipeResults);

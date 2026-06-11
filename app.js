@@ -83,6 +83,12 @@ async function main() {
 // ─────────────────────────────────────────────────────────────────
 // PER-FRAME HANDLER
 // ─────────────────────────────────────────────────────────────────
+
+// Status bar / FPS throttle — update UI only every 6 frames (~10fps)
+// This avoids heavy DOM writes on every 30fps MediaPipe frame
+let _uiThrottleCount = 0;
+const UI_THROTTLE_FRAMES = 6;
+
 function onHandResults(data) {
 
   if (!data.detected) {
@@ -92,7 +98,10 @@ function onHandResults(data) {
 
   const { gesture, indexTip, middleTip, thumbTip, wrist, palmCenter, pinchDist, fps } = data;
 
-  ToolbarManager.updateFps(fps);
+  // Throttle non-critical UI updates
+  _uiThrottleCount++;
+  const updateUI = (_uiThrottleCount % UI_THROTTLE_FRAMES === 0);
+  if (updateUI) ToolbarManager.updateFps(fps);
 
   // ── Gesture debounce / stabiliser ─────────────────────────────
   // Prevents rapid flickering between gestures on borderline poses
@@ -175,13 +184,13 @@ function onHandResults(data) {
   // ── Axis overlay (scale mode) ─────────────────────────────────
   _updateAxisOverlay(cursorX, cursorY);
 
-  // ── Status bar ────────────────────────────────────────────────
-  if (currentMode !== 'TOOLBAR') {
-    ToolbarManager.update({ x: cursorX, y: cursorY }, currentMode);
+  // ── Status bar & mode indicator — throttled to reduce DOM writes ──
+  if (updateUI) {
+    if (currentMode !== 'TOOLBAR') {
+      ToolbarManager.update({ x: cursorX, y: cursorY }, currentMode);
+    }
+    _updateModeIndicator(currentMode, true);
   }
-
-  // ── Live mode indicator badge ─────────────────────────────────
-  _updateModeIndicator(currentMode, true);
 }
 
 // ─────────────────────────────────────────────────────────────────
@@ -245,7 +254,7 @@ function _handleGrab(cursorX, cursorY) {
   if (!_grabActive) {
     // Pinch just started — try to grab an object at pinch point
     const grabbed = CanvasManager.startGrab(cursorX, cursorY);
-    _grabActive = true;
+    _grabActive    = true;
     _grabHasObject = grabbed;
     // Store start position in case nothing was grabbed (no-op drag)
     _grabStartX = cursorX;
@@ -254,6 +263,7 @@ function _handleGrab(cursorX, cursorY) {
     // Object is being dragged — move it with the pinch
     CanvasManager.moveGrab(cursorX, cursorY);
   }
+  // If _grabHasObject is false, do nothing — no object was grabbed
 }
 
 /**
